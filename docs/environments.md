@@ -1,8 +1,8 @@
-﻿# TicTacTest in dev, staging und prod
+# TicTacTest in dev, staging und prod
 
 ## 1. Weshalb eine zweite AWS-Umgebung?
 
-Im heutigen Stand versorgt ein Release ein einziges AWS-Ziel. Das GitHub Environment trägt den Namen `production`. Dieses Konzept beschreibt den Sollzustand nach den Aufträgen. Die bestehende Installation soll staging werden.
+Im heutigen Stand versorgt ein Release ein einzelnes AWS-Ziel. Das GitHub Environment hiess bisher `production`. Die bestehende Installation wurde inzwischen erfolgreich als `staging` uebernommen; die fruehere Aussage, sie solle erst migriert werden, ist damit ueberholt.
 
 | Bestandteil | Bedeutung für eine laufende Partie |
 | --- | --- |
@@ -12,7 +12,7 @@ Im heutigen Stand versorgt ein Release ein einziges AWS-Ziel. Das GitHub Environ
 | Daten | Jede JVM hält das Brett ihrer Sitzung im Speicher. Bei einem Neustart endet die Partie. Release-Dateien und Versionsinformationen haben einen anderen Lebenszyklus. |
 | Berechtigungen | Spielende verwenden den Browser. Der Deployment-Job braucht S3- und SSM-Rechte. Der Betrieb verwaltet Infrastruktur, Logs und administrativen Zugang. |
 
-**Fr?here Web-App-Auftr?ge.** Die lokale Spiel- und Web-Konsole konnte eine falsche Java-Laufzeit oder ung?ltige Eingaben sichtbar machen. Sie pr?ft jedoch keine Cloud-Security-Group, keine tats?chliche ?ffentliche Route, kein WebSocket-Upgrade an nginx/ttyd und keine Berechtigung zum SSM-Deployment. Ein Fehler in einem dieser ?berg?nge kann auftreten, obwohl das JAR lokal funktioniert. Eine vorab nutzbare staging-Umgebung f?ngt solche Deployment- und Integrationsfehler ab. Sie verhindert weder fehlerhafte Spielregeln noch den Ausfall eines gemeinsam genutzten AWS-Kontos oder einen Fehler, der erst unter echter Nutzung auftritt.
+**Fruehere Web-App-Auftraege.** Die lokale Spiel- und Web-Konsole konnte eine falsche Java-Laufzeit oder ungueltige Eingaben sichtbar machen. Sie prueft jedoch keine Cloud-Security-Group, keine tatsaechliche oeffentliche Route, kein WebSocket-Upgrade an nginx/ttyd und keine Berechtigung zum SSM-Deployment. Ein Fehler in einem dieser Uebergaenge kann auftreten, obwohl das JAR lokal funktioniert. Eine vorab nutzbare staging-Umgebung faengt solche Deployment- und Integrationsfehler ab. Sie verhindert weder fehlerhafte Spielregeln noch den Ausfall eines gemeinsam genutzten AWS-Kontos oder einen Fehler, der erst unter echter Nutzung auftritt.
 
 **Isolation.** Ein falsches nginx-Routing kann das Terminal trotz erfolgreichem JAR-Test unbrauchbar machen. Auf staging bemerkt das die abnehmende Person beim ersten Zug. Ein unabhängiges prod bedient während der Korrektur weiterhin die Spielenden. Wer den gleichen Fehler auf prod erstmals ausprobiert, unterbricht möglicherweise echte Partien. Eine zweite Umgebung allein behebt weder Fehler im Minimax-Algorithmus noch einen Ausfall des gemeinsam verwendeten Lab-Kontos.
 
@@ -91,7 +91,7 @@ Im Checkout sucht `scripts/release_assets.py` den zuletzt veröffentlichten erre
 | Fehlerbericht | v1.3.0 + unfertige Commits | Arbeit an 1.4 | v1.3.0 in Abnahme | v1.2.0 |
 | Branch ab prod-Tag | gleicher Stand | hotfix/1.2.1 ab v1.2.0 | v1.3.0 | v1.2.0 |
 | Kandidat getaggt, Abnahme pausiert | gleicher Stand | v1.2.1 | v1.2.1 | v1.2.0 |
-| Fix freigegeben und promotet | weiterhin v1.3.0 plus unfertige Commits | Release-Artefakt 1.2.1 | v1.2.1 |
+| Fix freigegeben und promotet | weiterhin v1.3.0 plus unfertige Commits | Release-Artefakt 1.2.1 | v1.2.1 geprüft | v1.2.1 |
 | staging wiederhergestellt, Fix integriert | Entwicklung 1.4 mit Fix | Entwicklung 1.4 mit Fix | v1.3.0 für Diagnose, gesperrt | v1.2.1 |
 | Neuer Kandidat mit Regressionstest | v1.4.0 mit Fix | Release-Artefakt 1.4.0 | v1.4.0 in neuer Abnahme | v1.2.1 |
 
@@ -185,9 +185,9 @@ Eine fehlgeschlagene prod-Prüfung eröffnet den Störungsprozess aus Szenario D
 | Migration des Bestands | Den bisherigen Backend-Key für staging beibehalten. Der Wechsel von Root-Ressourcen ins Kindmodul ändert Adressen. Deklarative moved-Blöcke für jede betroffene Adresse im staging-Root vorsehen und gegen gesicherten State planen. | Im bisherigen default-Workspace könnten Adressen bleiben. Beim Wechsel auf einen benannten staging-Workspace ist dessen leerer State explizit und kontrolliert zu initialisieren. |
 | Konfiguration und Schutz | Nur Schlüssel, Zielnamen, Kapazität, Netzwerkparameter und Backend-Ziel variieren. prod erhält eigenes Deployment-Ziel und eigene Zugangsregeln. | Abweichungen über Workspace und Variablen verwalten. Zusätzliche Prüfung nötig, damit prod-Werte nicht mit einem staging-State kombiniert werden. |
 
-**Entscheid.** Das gemeinsame Modul liegt in `infrastructure/modules/tictactest`. Der bestehende Root `infrastructure/` wird zum staging-Root, `infrastructure/envs/prod/` ist der zweite Root. Der bisherige Aufrufpfad, die lokale Backend-Konfiguration und der S3-Key f?r staging bleiben dadurch erhalten. Die explizite Umgebung im Pfad passt zur späteren Auswahl im Synchronisationsskript. Getrennte Keys schützen vor gegenseitiger State-Verwaltung. Gemeinsame Lab-Infrastruktur wie das Instanzprofil wird weiterhin lesend referenziert. Jeder Artefakt-Bucket braucht ein eigenes Ziel, weil der bestehende Code die Einstellungen eines separat angelegten Buckets verwaltet. Ein Root-Pfad allein schützt prod bei gemeinsam genutzten AWS-Credentials nicht vor Fehlbedienung.
+**Entscheid.** Das gemeinsame Modul liegt in `infrastructure/modules/tictactest`. Der bestehende Root `infrastructure/` wird zum staging-Root, `infrastructure/envs/prod/` ist der zweite Root. Der bisherige Aufrufpfad, die lokale Backend-Konfiguration und der S3-Key fuer staging bleiben dadurch erhalten. Die explizite Umgebung im Pfad passt zur späteren Auswahl im Synchronisationsskript. Getrennte Keys schützen vor gegenseitiger State-Verwaltung. Gemeinsame Lab-Infrastruktur wie das Instanzprofil wird weiterhin lesend referenziert. Jeder Artefakt-Bucket braucht ein eigenes Ziel, weil der bestehende Code die Einstellungen eines separat angelegten Buckets verwaltet. Ein Root-Pfad allein schützt prod bei gemeinsam genutzten AWS-Credentials nicht vor Fehlbedienung.
 
-Vor dem Umbau müssen aktiver Backend-Typ, Speicherziel, Ressourcenadressen und externe Abhängigkeiten am tatsächlichen Bestand bestätigt werden. Der staging-Plan muss die bisherigen Instanz- und EIP-IDs erhalten. Jede geplante Ersetzung erfordert Ursachenanalyse vor einer Freigabe. Für prod ist ein nachweislich eigener leerer State Voraussetzung.
+Vor dem Umbau wurden S3-Backend-Typ, State-Key, Ressourcenadressen und externe Abhaengigkeiten am tatsaechlichen Bestand bestaetigt. Der gepruefte staging-Plan erhielt die bisherigen Instanz- und EIP-IDs; es gab keine Ersetzungen. Jede kuenftige geplante Ersetzung erfordert Ursachenanalyse vor einer Freigabe. Fuer prod ist ein eigener, leerer State Voraussetzung.
 
 ### Konfiguration und Betriebsstand vom 2. Dezember 2026
 
@@ -203,7 +203,7 @@ Die ursprüngliche Installation läuft mit Frontend und Backend 1.4.0. Eine Part
 
 Beide Roots erben den AWS-Provider ihres jeweiligen Aufrufkontexts. In diesem Lab wird das lokale Profil default verwendet. staging nutzt seine vorhandene S3-Backend-Konfiguration. Für einen neuen Checkout die lokale Konfiguration anhand von backend.tf.example mit den geprüften Werten des bestehenden Backends einrichten. In prod ist der Key fest in backend.tf definiert. Bucket und Region beim Initialisieren angeben. Pro Root eigene lokale terraform.tfvars verwenden. Die prod-Eingaben sind Region, AMI, Instanztyp und optional bestehendes Subnetz und erlaubte Web-Netze. Die Konfiguration referenziert gemeinsame Netz- und IAM-Infrastruktur lesend.
 
-Für die Migration dokumentieren moved-Blöcke im staging-Root die alten und neuen Adressen. Dadurch lässt sich vor dem Schreiben prüfen, ob jede Ressource ihre ID behält. Eine Folge einzelner state-mv-Aufrufe würde die Zuordnungen bereits vor der gemeinsamen Planprüfung verändern. Die tatsächliche Migration wartet auf Freigabe. [OpenTofu zu moved-Blöcken](https://opentofu.org/docs/language/modules/develop/refactoring/) und [OpenTofu zu state mv](https://opentofu.org/docs/cli/commands/state/mv/)
+Die staging-Migration wurde nach State-Sicherung und Planpruefung erfolgreich abgeschlossen. Alle zehn bestehenden Ressourcen-IDs blieben erhalten; es gab keine Neuerstellungen, Ersetzungen oder Loeschungen. Der aktuelle prod-Plan umfasst neun Neuanlagen und wurde nicht angewendet; der Aufbau erfordert eine gesonderte Freigabe. [OpenTofu moved blocks](https://opentofu.org/docs/language/modules/develop/refactoring/) und [OpenTofu state mv](https://opentofu.org/docs/cli/commands/state/mv/)
 
 ## 324-1 – Checkliste und Status · PASSED mit manuellen Ergänzungen
 
