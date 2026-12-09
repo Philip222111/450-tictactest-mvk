@@ -63,12 +63,12 @@ variable "allowed_ssh_cidr" {
 }
 
 variable "environment" {
-  description = "Umgebung fuer AWS-Tags; noch keine getrennten Deployments."
+  description = "Historischer Eingabewert. Dieser Root verwaltet ausschliesslich staging."
   type        = string
   default     = "dev"
   validation {
-    condition     = contains(["dev", "staging", "prod"], var.environment)
-    error_message = "Erlaubt sind dev, staging und prod."
+    condition     = contains(["dev", "staging"], var.environment)
+    error_message = "Dieser Root akzeptiert staging und den historischen Eingabewert dev."
   }
 }
 
@@ -77,4 +77,9 @@ variable "subnet_id" {
   type        = string
   default     = null
   nullable    = true
+}
+
+variable "artifact_bucket" {
+  type        = string
+  description = "Existing private artifact bucket, created once with a unique name."
 }

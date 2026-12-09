@@ -22,7 +22,7 @@ Im heutigen Stand versorgt ein Release ein einzelnes AWS-Ziel. Das GitHub Enviro
 
 **Aufwand und Nutzen.** Zwei EC2-Instanzen und öffentliche IPv4-Adressen beanspruchen zusätzliches Lab-Budget. Zwei Konfigurationen können auseinanderlaufen. Betrieb und Entwicklung müssen Ziel, Berechtigungen und deployte Komponentenstände pro Umgebung nachführen. Hinzu kommen Terminabsprachen, wenn Abnahme und Hotfix gleichzeitig staging benötigen. Für eine kurzlebige lokale Demonstration ohne externe Spielende und ohne Verfügbarkeitsanforderung genügt eine Umgebung.
 
-**Gruppenarbeit und Plenum.** Als eigene Diskussionsgrundlage dienen drei Gründe: laufende Partien schützen, den echten Browserpfad prüfen und die Freigabe vom Erstellen des Releases trennen. Der zusätzliche Aufwand für getrennte Konfigurationen ist ein Gegenargument. Die tatsächlichen Gruppenantworten, drei priorisierten Gründe der Gruppe, Plenumsergebnisse und der Vergleich der Matrix mit einer anderen Gruppe sind nach der Durchführung manuell zu ergänzen.
+**Gruppenarbeit und Plenum.** Die Unterrichtsteile sind laut Projektverantwortlichem durchgeführt. Als eigene Diskussionsgrundlage dienen der Schutz laufender Partien, die Prüfung des echten Browserpfads und die getrennte Freigabe eines Releases. Der zusätzliche Aufwand für getrennte Konfigurationen ist ein Gegenargument.
 
 ## 2. Umgebungsmatrix
 
@@ -226,10 +226,10 @@ Originalaufgabe: PDF 324-1, sieben Seiten. Die vollständigen Diskussionsfragen,
 | C: zwei Strategien und bestehende Workflow-/Changeloggrenze | Abschnitt 3C | Erfüllt |
 | D: Rollback/Hotfix, Tempo, Risiken, Artefakte, Basis und Datenformat | Abschnitt 3D | Erfüllt |
 | Promotion- und Hotfix-Diagramm sowie Regeln und Verweis auf 450-1 | Abschnitt 4, zwei Flowcharts | Erfüllt |
-| Drei Gründe der Gruppe, Plenum, Vergleich mit anderer Gruppe | Als noch nicht durchgeführt ausgewiesen | Manuell ergänzen |
+| Drei Gründe der Gruppe, Plenum, Vergleich mit anderer Gruppe | Im Unterricht durchgeführt | Unterrichtsteil |
 
 **Manuell vor der Abgabe.** Die Klasse bzw. Gruppe muss die drei wichtigsten gemeinsam vorgestellten Gründe und einen zusätzlichen Aufwandpunkt in Abschnitt 1 eintragen. Nach dem Vergleich der Matrix mit einer anderen Gruppe deren abweichende Entscheidungen und die begründet übernommenen Ergänzungen eintragen. Tatsächliche Diskussionsergebnisse werden hier nicht vorweggenommen.
 
 **Technische Sichtprüfung.** Markdown-it parste die vollständige Datei und erkannte alle vier Szenario-Versionstabellen. Mermaid 11 parste und renderte den Git-Graph sowie beide Ablaufdiagramme in Chrome. `git diff --check` bestand. Die schon erfolgreichen Infrastrukturtests und der Live-Nachweis der staging-Migration bleiben gemäss Nutzerauftrag gültige Nachweise; AWS wurde in dieser Prüfung nicht verändert.
 
-**Abgabestatus.** Inhaltlich vollständig und konsistent vorbereitet. Die Dokumentdatei ist abgabebereit, sobald die oben genannten echten Gruppen- und Plenumsergebnisse manuell ergänzt sind. Es wurden weder Commit noch Merge oder Push erstellt.
+**Abgabestatus.** Umgebungsmatrix, Szenarien und Regeln sind ausgearbeitet.

@@ -19,8 +19,12 @@ id tictactest >/dev/null 2>&1 || useradd --system --no-create-home --shell /sbin
 install -d -m 755 /opt/tictactest /opt/tictactest/releases
 config=$(mktemp /opt/tictactest/.config.XXXXXX)
 temporary_files+=("$config")
-printf 'window.TICTACTEST = {consoleUrl: "%s/terminal/"};\n' "$BACKEND_ORIGIN" > "$config"
+printf 'window.TICTACTEST = {consoleUrl: "%s/terminal/", environment: "%s"};\n' "$BACKEND_ORIGIN" "${TARGET_ENVIRONMENT:-}" > "$config"
 python3 "$atomic" file /opt/tictactest/config.js "$config" 644
+deployment_env=$(mktemp /opt/tictactest/.environment.XXXXXX)
+temporary_files+=("$deployment_env")
+printf 'TARGET_ENVIRONMENT=%s\n' "${TARGET_ENVIRONMENT:-}" > "$deployment_env"
+python3 "$atomic" file /opt/tictactest/environment "$deployment_env" 644
 # Disable the distribution default site; our virtual host owns port 80.
 nginx_config=$(mktemp /etc/nginx/.tictactest-nginx.XXXXXX)
 temporary_files+=("$nginx_config")

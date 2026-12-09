@@ -1,0 +1,2 @@
+# One rejected release tag per line (for example v1.2.3).
+# Keep rejected candidates here so manual redeployment is blocked too.

@@ -6,8 +6,10 @@ from pathlib import Path
 import re
 import subprocess
 import time
+from urllib.error import HTTPError
 from urllib.request import urlopen
 from release_metadata import published_release
+from release_assets import changes
 
 PARTS = {'backend': '/backend-version.json', 'frontend': '/version.json'}
 
@@ -61,19 +63,44 @@ def aws(*args):
     return json.loads(result.stdout) if result.stdout.strip() else {}
 
 
+def target_plan(tag):
+    baseline = {}
+    changed = {}
+    for part, path in PARTS.items():
+        try:
+            version = public_version(path)
+        except HTTPError as error:
+            if error.code != 404:
+                raise
+            version = None
+        baseline[part] = version
+        if version is None:
+            changed[part] = True
+        else:
+            paths = subprocess.check_output(
+                ['git', 'diff', '--name-only', f'v{version}', tag], text=True).splitlines()
+            changed[part] = changes(paths)[part]
+    return {'baseline': baseline, 'changed': changed}
+
+
 def main():
     tag = os.environ['TAG']
     if not re.fullmatch(r'v\d+\.\d+\.\d+', tag):
         raise ValueError('Invalid tag')
     manifest = verified_manifest(tag)
     force_all = os.environ.get('FORCE') == 'true'
+    plan = target_plan(tag) if os.environ.get('TARGET_DIFF') == 'true' and not force_all else None
+    if plan is not None and os.environ.get('TARGET_ENVIRONMENT') == 'prod' and manifest.get('hotfix_base'):
+        plan['required_tag'] = manifest['hotfix_base']
     baseline = {}
     for part, path in PARTS.items():
-        if not force_all and not manifest['changed'][part]:
+        if plan is None and not force_all and not manifest['changed'][part]:
             baseline[part] = public_version(path)
     source = f"s3://{os.environ['ARTIFACT_BUCKET']}/releases/{tag}/"
     subprocess.run(['aws', 's3', 'sync', 'release-assets/', source, '--only-show-errors'], check=True)
     force = ' --force' if os.environ.get('FORCE') == 'true' else ''
+    if plan is not None:
+        force += " --target-plan '" + json.dumps(plan) + "'"
     command = f'python3 /usr/local/lib/tictactest/deploy_release.py {source} {tag}{force}'
     result = aws('ssm', 'send-command', '--instance-ids', os.environ['INSTANCE_ID'],
                  '--document-name', 'AWS-RunShellScript', '--timeout-seconds', '120',
@@ -98,7 +125,12 @@ def main():
         break
     else:
         raise RuntimeError('Deployment timed out after 240 seconds')
-    versions = expected_versions(tag, manifest, report, baseline, force_all)
+    if plan is None:
+        versions = expected_versions(tag, manifest, report, baseline, force_all)
+    else:
+        versions = {part: tag[1:] if plan['changed'][part] else plan['baseline'][part] for part in PARTS}
+        if report['tag'] != tag or report['changed'] != plan['changed'] or report['versions'] != versions:
+            raise RuntimeError('Installer report differs from the target-specific plan')
     for part, path in PARTS.items():
         expected = versions[part]
         for attempt in range(20):

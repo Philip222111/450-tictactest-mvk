@@ -6,7 +6,8 @@ ConditionPathExists=/opt/tictactest/app.jar
 User=tictactest
 Group=tictactest
 Environment=TICTACTEST_DEPLOYMENT=classroom
-ExecStart=/usr/local/bin/ttyd -i 127.0.0.1 -p 7681 -W -m 8 -b /terminal java -Xmx48m -jar /opt/tictactest/app.jar
+EnvironmentFile=-/opt/tictactest/environment
+ExecStart=/usr/local/bin/ttyd -i 127.0.0.1 -p 7681 -W -m 8 -b /terminal /bin/bash -c 'if [ "$$TARGET_ENVIRONMENT" = prod ]; then java -Xmx48m -jar /opt/tictactest/app.jar 2> >(systemd-cat -t tictactest-java -p err) || echo "Spiel beendet. Starte ein neues Spiel."; else exec java -Xmx48m -jar /opt/tictactest/app.jar; fi'
 Restart=on-failure
 RestartSec=2
 NoNewPrivileges=true

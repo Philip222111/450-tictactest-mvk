@@ -5,61 +5,154 @@ on:
       tag:
         required: true
         type: string
+      target_environment:
+        required: false
+        type: string
+        default: staging
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag, e.g. v1.1.0
+        description: Published release tag
         required: true
         type: string
-  release:
-    types: [published]
+      target_environment:
+        description: Deployment target
+        required: true
+        type: choice
+        options: [staging, prod]
+      evidence_run:
+        description: Successful staging run for promotion or previous prod run for rollback
+        type: string
+      rollback:
+        description: Restore both components of a previously approved prod release
+        type: boolean
+        default: false
 permissions:
   contents: read
+  actions: read
 concurrency:
-  group: tictactest-production-deployment
+  group: tictactest-deployment-${{ inputs.target_environment || 'staging' }}
   cancel-in-progress: false
 jobs:
-  deploy:
-    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
+  gate:
     runs-on: ubuntu-latest
-    environment: production
     env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      EVIDENCE_RUN: ${{ inputs.evidence_run }}
+      ROLLBACK: ${{ inputs.rollback }}
+    outputs:
+      manifest_sha256: ${{ steps.assets.outputs.manifest_sha256 }}
+    steps:
+      - name: Require current protected control branch for prod
+        if: inputs.target_environment == 'prod'
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          gh api "repos/$GITHUB_REPOSITORY/environments/prod" |
+            jq -e '.deployment_branch_policy.custom_branch_policies == true
+                   and any(.protection_rules[]; .type == "required_reviewers"
+                           and .prevent_self_review == true and (.reviewers | length > 0))' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/environments/prod/deployment-branch-policies" |
+            jq -e 'any(.branch_policies[]; .type == "branch" and .name == "main")
+                   and any(.branch_policies[]; .type == "tag" and .name == "v*.*.*")' >/dev/null
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event.repository.default_branch }}
+          fetch-depth: 0
+      - name: Validate release and pin the manifest
+        id: assets
+        run: |
+          set -euo pipefail
+          python3 scripts/release_metadata.py "$TAG"
+          gh release download "$TAG" --dir release-assets --pattern '*.jar' --pattern '*.zip' --pattern deployment.json --pattern '*.sha256'
+          (cd release-assets && sha256sum -c *.sha256)
+          echo "manifest_sha256=$(sha256sum release-assets/deployment.json | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Check staging acceptance or previous prod deployment
+        if: inputs.target_environment == 'prod'
+        run: python3 scripts/promotion_gate.py
+  deploy:
+    needs: gate
+    if: inputs.target_environment == 'staging' || inputs.target_environment == 'prod'
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.target_environment }}
+      url: ${{ vars.APP_URL }}
+    env:
+      TARGET_ENVIRONMENT: ${{ inputs.target_environment }}
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
       AWS_DEFAULT_REGION: ${{ vars.AWS_REGION }}
-      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      TAG: ${{ inputs.tag }}
       INSTANCE_ID: ${{ vars.INSTANCE_ID }}
       ARTIFACT_BUCKET: ${{ vars.ARTIFACT_BUCKET }}
       APP_URL: ${{ vars.APP_URL }}
+      CONSOLE_URL: ${{ vars.CONSOLE_URL }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
-      - name: Require an existing published release before any upload
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Download and verify the approved release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/release_metadata.py "$TAG"
-      - name: Authenticate before any mutation
-        run: aws sts get-caller-identity > /dev/null
-      - name: Download and verify release assets (no build, no OpenTofu)
-        env:
-          GH_TOKEN: ${{ github.token }}
+          MANIFEST_SHA256: ${{ needs.gate.outputs.manifest_sha256 }}
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          mkdir release-assets
+          python3 scripts/release_metadata.py "$TAG"
           gh release download "$TAG" --dir release-assets --pattern '*.jar' --pattern '*.zip' --pattern deployment.json --pattern '*.sha256'
-          (cd release-assets && sha256sum -c *.sha256)
-      - name: Deploy release with S3 and SSM, check public versions
+          (cd release-assets && sha256sum -c *.sha256 && echo "$MANIFEST_SHA256  deployment.json" | sha256sum -c -)
+      - name: Authenticate before mutation
+        run: aws sts get-caller-identity > /dev/null
+      - name: Recheck approval and rejection list after reviewer approval
+        if: inputs.target_environment == 'prod'
         env:
           GH_TOKEN: ${{ github.token }}
-          FORCE: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
+          EVIDENCE_RUN: ${{ inputs.evidence_run }}
+          ROLLBACK: ${{ inputs.rollback }}
+        run: python3 scripts/promotion_gate.py
+      - name: Deploy release and verify component versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.rollback && 'true' || 'false' }}
+          TARGET_DIFF: 'true'
         run: python3 scripts/deploy_cloud.py
-      - name: Preserve deployment verification report
+      - name: Smoke-test the frontend and console
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 10 "${APP_URL%/}/" -o build/frontend-smoke.html
+          grep -q 'id="versions"' build/frontend-smoke.html
+          curl --fail --silent --show-error --max-time 10 "${CONSOLE_URL%/}/" -o /dev/null
+          curl --fail --silent --show-error --max-time 10 "${CONSOLE_URL%/}/token" -o /dev/null
+      - name: Check environment requirements
+        run: bash gradlew --no-daemon environmentTest "-Penvironment=$TARGET_ENVIRONMENT" "-PappUrl=$APP_URL" "-PconsoleUrl=$CONSOLE_URL"
+      - name: Preserve environment check report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: deployment-result-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/deployment-result.json
+          name: environment-tests-${{ inputs.target_environment }}-${{ github.run_attempt }}
+          path: |
+            build/reports/tests/environmentTest
+            build/test-results/environmentTest
           if-no-files-found: ignore
+      - name: Record verified deployment
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          receipt = json.loads(Path('build/deployment-result.json').read_text())
+          receipt.update(environment=os.environ['TARGET_ENVIRONMENT'],
+                         manifest_sha256=hashlib.sha256(Path('release-assets/deployment.json').read_bytes()).hexdigest())
+          Path('build/receipt.json').write_text(json.dumps(receipt, indent=2))
+          PY
+      - name: Preserve evidence for promotion or rollback
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.target_environment }}-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/receipt.json
+          if-no-files-found: error

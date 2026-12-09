@@ -3,6 +3,7 @@ import json
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 
 def validate_tag(tag):
@@ -12,6 +13,9 @@ def validate_tag(tag):
 
 def published_release(tag):
     validate_tag(tag)
+    denylist = Path('.github/rejected-releases.txt')
+    if denylist.exists() and any(line.strip() == tag for line in denylist.read_text(encoding='utf-8').splitlines()):
+        raise ValueError('Release is explicitly rejected and cannot be deployed')
     result = subprocess.run(
         ['gh', 'release', 'view', tag, '--json', 'tagName,isDraft,publishedAt'],
         capture_output=True, text=True, check=True, timeout=30)

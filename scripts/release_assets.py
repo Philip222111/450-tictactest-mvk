@@ -1,6 +1,7 @@
 """Package immutable release assets; compare complete releases, never just commits."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -53,7 +54,8 @@ def changes(paths):
 def package(tag, target=Path('release-assets')):
     validate_tag(tag)
     version = tag[1:]
-    previous = previous_release(tag)
+    hotfix_base = os.environ.get('HOTFIX_BASE')
+    previous = hotfix_base or previous_release(tag)
     paths = subprocess.check_output(['git', 'diff', '--name-only', previous, tag], text=True).splitlines() if previous else []
     changed = changes(paths) if previous else {'backend': True, 'frontend': True}
     target.mkdir(exist_ok=True)
@@ -67,6 +69,8 @@ def package(tag, target=Path('release-assets')):
         archive.writestr('version.json', json.dumps({'version': version}) + '\n')
     manifest = {'tag': tag, 'version': version, 'previous_tag': previous, 'changed': changed,
                 'files': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (jar, frontend)}}
+    if hotfix_base:
+        manifest['hotfix_base'] = hotfix_base
     (target / 'deployment.json').write_text(json.dumps(manifest, indent=2) + '\n')
     for file in (jar, frontend, target / 'deployment.json'):
         file.with_name(file.name + '.sha256').write_text(hashlib.sha256(file.read_bytes()).hexdigest() + '  ' + file.name + '\n')

@@ -4,7 +4,7 @@ data "aws_iam_instance_profile" "lab" {
 
 resource "aws_eip" "web" {
   domain = "vpc"
-  tags   = { Name = "${var.instance_name}-web" }
+  tags   = { Name = "tictactest-${var.environment}-web" }
 }
 
 resource "aws_eip_association" "web" {
@@ -14,10 +14,7 @@ resource "aws_eip_association" "web" {
 
 # Bucket creation is a bootstrap step: the lab explicitly denies the provider's
 # GetBucketObjectLockConfiguration read. Retain the bucket across stack rebuilds.
-variable "artifact_bucket" {
-  type        = string
-  description = "Existing private artifact bucket, created once with a unique name."
-}
+
 
 resource "aws_s3_bucket_public_access_block" "artifacts" {
   bucket                  = var.artifact_bucket
@@ -49,8 +46,8 @@ locals {
   }
   runtime_bundle = [for source, target in local.runtime_files : {
     path   = target
-    data   = base64encode(file("${path.module}/runtime/${source}"))
-    sha256 = sha256(file("${path.module}/runtime/${source}"))
+    data   = base64encode(file("${path.module}/../../runtime/${source}"))
+    sha256 = sha256(file("${path.module}/../../runtime/${source}"))
     mode   = endswith(source, ".sh") ? 493 : 420 # 0755 / 0644
   }]
   bootstrap = join("\n", [
@@ -58,9 +55,9 @@ locals {
     "exec 9>>/var/lock/tictactest-deployment.lock", "flock -x 9",
     # Execute the helper from the immutable user_data/SSM payload, never an in-place file.
     "python3 - bundle '${base64gzip(jsonencode(local.runtime_bundle))}' <<'PY_RUNTIME'",
-    file("${path.module}/runtime/atomic_runtime.py"),
+    file("${path.module}/../../runtime/atomic_runtime.py"),
     "PY_RUNTIME",
-    "BACKEND_ORIGIN='' bash /usr/local/lib/tictactest/provision.sh",
+    "BACKEND_ORIGIN='' TARGET_ENVIRONMENT=${var.environment} bash /usr/local/lib/tictactest/provision.sh",
   ])
 }
 

@@ -202,13 +202,13 @@ class AtomicRuntimeTest(unittest.TestCase):
             if os.name == 'posix': self.assertEqual(path.stat().st_mode & 0o777, entry['mode'])
 
     def test_bootstrap_and_direct_provision_use_atomic_helper_and_same_lock(self):
-        bootstrap = (ROOT / 'infrastructure/web.tf').read_text()
+        bootstrap = (ROOT / 'infrastructure/modules/tictactest/web.tf').read_text()
         provision = (ROOT / 'infrastructure/runtime/provision.sh').read_text()
         installer = (ROOT / 'infrastructure/runtime/deploy_release.py').read_text()
         for text in (bootstrap, provision, installer, Path(atomic.__file__).read_text()):
             self.assertIn('/var/lock/tictactest-deployment.lock', text)
         self.assertNotIn('| base64 -d >', bootstrap)
-        self.assertIn('file("${path.module}/runtime/atomic_runtime.py")', bootstrap)
+        self.assertIn('file("${path.module}/../../runtime/atomic_runtime.py")', bootstrap)
         self.assertLess(bootstrap.index('flock -x 9'), bootstrap.index('python3 - bundle'))
         self.assertLess(provision.index('flock -x 9'), provision.index('dnf install'))
         self.assertIn('/proc/self/fd/9 -ef', provision)

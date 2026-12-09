@@ -1,7 +1,7 @@
 # Testkonzept – TicTacTest
 
-**Version:** 2.0
-**Stand:** 2. Dezember 2026
+**Version:** 2.1
+**Stand:** 9. Dezember 2026
 **Geltungsbereich:** Anwendung, Web-Konsole, Release-Promotion und Betriebsprüfungen. Das Umgebungskonzept und die dort definierten Abläufe stehen in [docs/environments.md](docs/environments.md); dieses Dokument beschreibt Testumfang und Freigabekriterien, nicht nochmals die Umgebungen.
 
 ## Änderungshistorie
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 1.0 | 21.10.2026 | Bestehendes Testkonzept zu Spielregeln, Testklassen und lokalen Qualitätsprüfungen. |
 | 2.0 | 02.12.2026 | Teststufen für vier Lauforte, TZ-Referenzen, messbare Gates, Fehlerklassen, Release-/Rollback-Freigabe und theoretische Kapazitätsplanung ergänzt; Bezug zu staging und prod hergestellt. |
+| 2.1 | 09.12.2026 | JUnit-Umgebungsprüfungen, Abnahme-Testsuite und Umsetzung der Gates ergänzt. |
 
 ## 1. Ziele und Testziele
 
@@ -23,7 +24,7 @@
 | TZ-04 | Webserver und ttyd/WebSocket ermöglichen getrennte, vollständige Spielsitzungen. | Python-Integrationstest, Browser-E2E/Smoke |
 | TZ-05 | Release-Dateien, Manifest, Herkunft und SHA-256 stimmen; nur freigegebene Tags werden deployed. | Release- und Deployment-Regressionstests |
 | TZ-06 | Installation, Dienst, Frontend, Backend und öffentlich gemeldete Version entsprechen dem gewählten Release. | SSM-Protokoll, HTTP-Smoke, Versionsendpunkte |
-| TZ-07 | staging erfüllt die konfigurierten Umgebungsanforderungen und ist eindeutig von prod unterscheidbar. | Environment-Testworkflow; automatisierte Matrixprüfungen aus Auftrag 450-2 sind separat zu ergänzen |
+| TZ-07 | Staging und Prod erfüllen ihre Umgebungsanforderungen und sind eindeutig unterscheidbar. | JUnit-Task `environmentTest`, TZ-U01 bis TZ-U05 |
 | TZ-08 | prod bleibt erreichbar und korrekt, wird nur nach Freigabe verändert und kann auf einen zulässigen Release zurückgesetzt werden. | Deployment-Protokoll, HTTP-Smoke, manuelle Freigabe |
 | TZ-09 | Kapazitätsanforderung für parallele Sitzungen ist messbar und sicher auf staging prüfbar. | Geplanter, noch nicht ausgeführter Lasttest in Abschnitt 7 |
 | TZ-10 | Nutzende verstehen Bedienung und gewünschte Spielwirkung. | Moderierte Validierung/UAT auf staging |
@@ -53,13 +54,13 @@ Ein Gate ist nur bestanden, wenn **alle** Kriterien der Zeile erfüllt und die N
 
 | Übergang | Überprüfbares Eintritts-/Austrittskriterium | TZ | Prüfer / automatisch oder Mensch | Nachweis | Umsetzung in der Pipeline |
 | --- | --- | --- | --- | --- | --- |
-| Commit / PR → main | Clean `build pitest` grün; JaCoCo Branch-Coverage ≥90 %; kein überlebender PIT-Mutant; alle Python-Regressionstests grün; Review ohne offene kritische/hohe Findings | TZ-01–06 | Build/Test automatisch; Reviewer Mensch | Actions Checks und PR Review | |
-| main → Release-Tag | Tag ist exakt `vVERSION`, VERSION stimmt; Commit ist Vorfahr von main; datierter Changelog mit Added/Changed/Fixed; Release-Build, JAR-Smoke, Webtest, Regressionstests und Checksummen erfolgreich | TZ-01–06 | Release-Workflow automatisch; Release-Verantwortliche prüft Tag | Release-Workflow und Release-Artefakte | |
-| Release → staging | Veröffentlichter, nicht abgelehnter SemVer-Release; JAR/ZIP/Manifest-Hashes stimmen; CI-Ergebnisse des Tags grün; Deployment-Ziel sind ausschliesslich staging-Werte; nach Deployment Frontend und Backend HTTP 200 und erwartete Version; vollständige Terminalpartie erfolgreich | TZ-03–07 | Pipeline automatisch; Testperson prüft Benutzerfluss | Actions Deployment, Smoke-/Versionsbericht | |
-| staging → prod | Alle staging-Smokes und Umgebungsprüfungen bestanden; kein offener kritisch/hoch; UAT schriftlich akzeptiert; Release nicht abgelehnt; gleiche Tag- und Artefakt-Hashes wie staging; aktuelle prod-Baseline/Kompatibilität geprüft; Vier-Augen-Freigabe | TZ-04–10 | Pipeline automatisch für Hash/Status/Smoke; PO und zweite freigebende Person manuell | Deployment Summary, UAT-Protokoll, Freigabevermerk | |
-| prod → Rollback / Rückkehr zum Normalbetrieb | Störung begründet Rollback; Zielrelease war früher freigegeben, nicht abgelehnt und kompatibel; Berechtigte Person löst aus, zweite Person bestätigt vor der Ausführung; nach Rollback Versionen, HTTP-Erreichbarkeit und Terminalpartie erfolgreich | TZ-05, TZ-06, TZ-08 | Runbook/Betrieb Mensch, Smoke automatisch | Incident- und Deployment-Protokoll | |
+| Commit / PR → main | Clean `build pitest` grün; JaCoCo Branch-Coverage ≥90 %; kein überlebender PIT-Mutant; alle Python-Regressionstests grün; Review ohne offene kritische/hohe Findings | TZ-01–06 | Build/Test automatisch; Reviewer Mensch | Actions Checks und PR Review | CI-Workflow und Branch Protection. Reviewer beurteilt fachliche Findings. |
+| main → Release-Tag | Tag ist exakt `vVERSION`, VERSION stimmt; Commit ist Vorfahr von main; datierter Changelog mit Added/Changed/Fixed; Release-Build, JAR-Smoke, Webtest, Regressionstests und Checksummen erfolgreich | TZ-01–06 | Release-Workflow automatisch; Release-Verantwortliche prüft Tag | Release-Workflow und Release-Artefakte | Release-Workflow prüft Tag, Herkunft, Changelog und Build. Hotfix-Tags prüfen zusätzlich die Basis. |
+| Release → staging | Veröffentlichter, nicht abgelehnter SemVer-Release; JAR/ZIP/Manifest-Hashes stimmen; CI-Ergebnisse des Tags grün; Deployment-Ziel sind ausschliesslich staging-Werte; nach Deployment Frontend und Backend HTTP 200 und erwartete Version; vollständige Terminalpartie erfolgreich | TZ-03–07 | Pipeline automatisch; Testperson prüft Benutzerfluss | Actions Deployment, Smoke-/Versionsbericht | Deploy-Workflow prüft Release, Hashes, Versionen, HTTP-Smoke und JUnit. Spielpartie in der Abnahme. |
+| staging → prod | Alle staging-Smokes und Umgebungsprüfungen bestanden; kein offener kritisch/hoch; UAT schriftlich akzeptiert; Release nicht abgelehnt; gleiche Tag- und Artefakt-Hashes wie staging; aktuelle prod-Baseline/Kompatibilität geprüft; Vier-Augen-Freigabe | TZ-04–10 | Pipeline automatisch für Hash/Status/Smoke; PO und zweite freigebende Person manuell | Deployment Summary, UAT-Protokoll, Freigabevermerk | Gate prüft Staging-Nachweis, Hash und Abnahmeprotokoll. GitHub Required Reviewers geben Prod frei. PO bewertet UAT und Befunde. |
+| prod → Rollback / Rückkehr zum Normalbetrieb | Störung begründet Rollback; Zielrelease war früher freigegeben, nicht abgelehnt und kompatibel; Berechtigte Person löst aus, zweite Person bestätigt vor der Ausführung; nach Rollback Versionen, HTTP-Erreichbarkeit und Terminalpartie erfolgreich | TZ-05, TZ-06, TZ-08 | Runbook/Betrieb Mensch, Smoke automatisch | Incident- und Deployment-Protokoll | Rollback prüft früheren erfolgreichen Prod-Lauf und Hash. Incident und Kompatibilität prüft Betrieb. GitHub-Freigabe vor Deploy. |
 
-Die letzte Spalte bleibt für Auftrag 324-3 reserviert.
+Die erfolgreiche fachliche Abnahme ist bei einer normalen Promotion höchstens 24 Stunden gültig. GitHub Required Reviewers übernehmen die zweite Freigabe. Der Job zeigt den Link zum Abnahmeprotokoll und den Manifest-Hash.
 
 ### Fehlerklassifikation
 
@@ -131,7 +132,42 @@ Ist staging kleiner als prod, belegt ein bestandener Test nur die geprüfte stag
 
 ## 8. Status und manuelle Abnahmen
 
-Die Tests und Messungen, die tatsächlich ausgeführt wurden, stehen im Fortschrittsprotokoll. UAT mit unabhängigen Beta-Testenden, prod-Aufbau/-Deployment und Lasttest sind nicht ausgeführt. Der Lasttest ist laut Aufgabenblatt theoretisch zu planen und bleibt deshalb bewusst unausgeführt. Das Environment-Testworkflow- und Matrixprüfungen aus Auftrag 450-2 sind separate Folgearbeiten.
+Die ausgeführten Infrastrukturprüfungen stehen im Fortschrittsprotokoll. Der Lasttest in Abschnitt 7 ist eine theoretische Planung.
+
+### Umgebungsprüfungen
+
+| Ziel | Staging | Prod | Prüfung |
+| --- | --- | --- | --- |
+| TZ-U01 | Ja | Ja | Die vom Frontend geladene `config.js` verweist auf die Konsole und den Backend-Versionsendpunkt derselben Umgebung. |
+| TZ-U02 | Ja | Übersprungen | Staging-Konfiguration aktiviert den STAGING-Hinweis. Die Browserdarstellung wird bei der Abnahme geprüft. |
+| TZ-U03 | Übersprungen | Ja | Prod-Konfiguration lässt den STAGING-Hinweis verborgen. |
+| TZ-U04 | Übersprungen | Ja | Externer TCP-Verbindungsversuch auf Port 22 wird abgewiesen oder läuft in den Timeout. |
+| TZ-U05 | Übersprungen | Ja | Die geprüften öffentlichen Antworten enthalten keine Versionsangabe des Webservers, Stacktraces oder internen Pfade. nginx liefert versteckte Dateien nicht aus. |
+
+```sh
+./gradlew environmentTest -Penvironment=staging -PappUrl="$APP_URL" -PconsoleUrl="$CONSOLE_URL"
+```
+
+Für Prod lautet der Parameter `-Penvironment=prod`. JUnit begrenzt jeden Fall zeitlich. Die Pipeline archiviert HTML und JUnit-XML. Ein externer Test prüft keine IAM-Rollen, Backend-Keys, S3-Versionierung oder State-Zuordnung. Diese Eigenschaften werden anhand des OpenTofu-Plans, der AWS-Konfiguration und des Isolationstests abgesichert. Die Artefaktherkunft belegen Manifest und Deployment-Berichte.
+
+**Kontrollierter Fehler am 9. Dezember 2026.** Ein lokaler HTTP-Testserver lieferte das Frontend mit `environment: "staging"`, während der Gradle-Task gegen `prod` lief. Genau TZ-U03 schlug fehl, TZ-U02 wurde übersprungen. Nach Korrektur auf `prod` bestanden die vier anwendbaren Prüfungen. Die korrekte Staging-Konfiguration bestand mit zwei angewandten und drei übersprungenen Prüfungen.
+
+### Abnahme-Testsuite auf Staging
+
+| ID | Ziel | Manuelle Prüfung und erwartetes Ergebnis |
+| --- | --- | --- |
+| AB-01 | TZ-06, TZ-U02 | Startseite im Desktop- und schmalen Browserfenster öffnen. STAGING, beide erwarteten Versionen und alle Bedienelemente sind sichtbar. |
+| AB-02 | TZ-01 bis TZ-04 | In der Web-Konsole Greedy wählen und 0, 4, 8 spielen. Brett und Züge sind lesbar, X gewinnt. |
+| AB-03 | TZ-02, TZ-04 | Mit «Neues Spiel» neu starten und Perfect wählen. Terminal lädt, die neue Partie beginnt mit leerem Brett. Die Gegenseite blockiert eine direkte Gewinnlinie. |
+| AB-04 | TZ-10 | Eine Testperson wählt die Gegner ohne Hinweise, spielt und startet erneut. Sie beschreibt Unklarheiten bei Gegnerwahl, Eingabe oder Rückmeldung. |
+
+Die Auswahl deckt Browserdarstellung, den tatsächlichen Weg durch nginx und ttyd und die Verständlichkeit der Bedienung ab. Für jeden Release liegt das Protokoll unter `docs/abnahme/<tag>.md`. Es enthält Version, Ziel, Datum, testende Person, Laufzeit, Workflow- und Reportlinks sowie je Fall ID, Testziel, Soll, Ist und Ergebnis. Befunde erhalten Fehlerklasse und Begründung. Für eine freigegebene Promotion verarbeitet die Pipeline zusätzlich die Zeilen `Entscheid: freigegeben`, `Staging-Lauf: <ID>`, `Manifest-SHA256: <Hash>` und `Freigabezeit (UTC): <ISO-8601>`.
+
+### Reflexion
+
+Die Abnahmedauer wird pro Release im Protokoll erfasst. Automatisierbar sind Versionsanzeige, Erreichbarkeit, Darstellung ausgewählter Elemente und gleichbleibende Spielzüge. Die Verständlichkeit der Bedienung und die Bewertung von Rückmeldungen bleiben Teil der manuellen Abnahme. Eine Person ausserhalb der Entwicklung erkennt eher Bedienprobleme und ermöglicht die unabhängige Entscheidung.
+
+Auf Prod bleiben die Prüfungen auf wenige zeitlich begrenzte HTTP-Anfragen und einen einzelnen Verbindungsversuch beschränkt. Zusätzliche JVMs, Lasttests und absichtlich veränderte Prod-Konfiguration werden vermieden, da sie Spielsitzungen oder Ressourcen anderer Nutzender beeinträchtigen können.
 
 ## Testgruppen
 

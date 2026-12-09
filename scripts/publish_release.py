@@ -47,7 +47,10 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         gh('release', 'download', tag, '--dir', directory)
         subprocess.run('sha256sum -c *.sha256', shell=True, cwd=directory, check=True)
-    gh('release', 'edit', tag, '--draft=false')
+    if os.environ.get('HOTFIX_BASE'):
+        gh('release', 'edit', tag, '--draft=false', '--latest=false')
+    else:
+        gh('release', 'edit', tag, '--draft=false')
     print('Complete verified release published: ' + tag)
 
 

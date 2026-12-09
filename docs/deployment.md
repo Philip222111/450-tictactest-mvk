@@ -96,9 +96,9 @@ Informationen enthalten und wird trotzdem nicht öffentlich oder im Repo abgeleg
 
 | Wert | Ablage | Quelle / Gültigkeit |
 |---|---|---|
-| AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN | GitHub Environment `production`, Secrets | vollständiger Satz derselben Learner-Lab-Sitzung; läuft ab |
+| AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN | Repository Secrets shared by `staging` and `prod` | vollständiger Satz derselben Learner-Lab-Sitzung; läuft ab |
 | GITHUB_TOKEN | automatisch je Job | nur Release-Assets lesen bzw. im Release-Job veröffentlichen |
-| AWS_REGION, INSTANCE_ID, ARTIFACT_BUCKET, APP_URL | Environment Variables | lokale OpenTofu-Outputs, keine Geheimnisse |
+| AWS_REGION, INSTANCE_ID, ARTIFACT_BUCKET, APP_URL, CONSOLE_URL, FRONTEND_VERSION_URL, BACKEND_VERSION_URL, PUBLIC_IPV4, PUBLIC_DNS, SECURITY_GROUP_ID | GitHub Environment Variables; same names per target | lokale OpenTofu-Outputs, keine Geheimnisse |
 | AUTO_DEPLOY | Repository Variable | normalerweise `true`; für die ersten beiden manuellen Übungen `false` |
 
 Der finale Workflow benötigt **keinen SSH-Schlüssel**, keine SSH-Runner-Regel
@@ -265,6 +265,117 @@ erfolgreichen HTTP-Prüfbericht als `deployment-result-…`-Artefakt.
 Runtime-Dateien werden vor der Veröffentlichung vollständig vorbereitet und
 einzeln atomar ersetzt. Das schliesst auch das Lesen des Installers vor seinem
 Lock ein; Details und verbleibende Grenzen stehen im folgenden Runtime-Nachtrag.
+
+## GitHub Environments staging und prod
+
+Der Deploy-Job verwendet in `staging` und `prod` dieselben Variablennamen. Der
+Release-Workflow übergibt den veröffentlichten Tag automatisch an Staging.
+Für Prod den Workflow **Deploy release** auf dem geschützten Branch `main`
+starten und den veröffentlichten Anwendungstag als Eingabe übergeben. Damit
+stammen die Freigabeprüfung und Sperrliste aus der Steuerungslogik auf `main`,
+während die Artefakte vom gewählten Tag stammen. In GitHub unter **Settings →
+Environments → prod** eine Branch-Regel für `main` und eine Tag-Regel für
+`v*.*.*` einrichten. Der Prod-Workflow akzeptiert als Lauf-Ref ausschliesslich
+`main`, auch wenn der ausgewählte Release-Tag zu einem Hotfix-Branch gehört.
+Unter **Required reviewers** eine unabhängige Person auswählen und
+**Prevent self-review** aktivieren.
+
+Nicht geheime OpenTofu-Outputs werden nach einem Aufbau gezielt in das
+ausgewaehlte Environment uebertragen:
+
+```bash
+scripts/sync_github_environment.sh staging
+scripts/sync_github_environment.sh prod
+```
+
+Das Skript liest nur eine feste Whitelist von Outputs aus dem passenden Root,
+erstellt bei Bedarf das Environment ueber die GitHub API und aktualisiert dessen
+Variablen. Vor Nutzung `gh auth status`, den aktiven Root/State und die
+Zielumgebung pruefen. Es liest oder aendert keine Secrets. Werte
+`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` und `AWS_SESSION_TOKEN` gehören in
+jedes GitHub-Environment. Im gemeinsamen Learner Lab kann derselbe Satz
+temporärer Zugangsdaten nötig sein. Die getrennten Zielwerte verhindern
+Verwechslungen im Workflow, während AWS-IAM den tatsächlichen Zugriff bestimmt.
+`GITHUB_TOKEN` wird pro Workflowjob automatisch
+bereitgestellt. Private Schluessel, lokale State-Dateien, Plan-Dateien und
+Session-Credentials gehoeren nicht in Variablen oder ins Repository.
+
+Die erwarteten Nicht-Secret-Variablen in beiden Environments sind `AWS_REGION`,
+`INSTANCE_ID`, `ARTIFACT_BUCKET`, `APP_URL`, `CONSOLE_URL`,
+`FRONTEND_VERSION_URL`, `BACKEND_VERSION_URL`, `PUBLIC_IPV4`, `PUBLIC_DNS` und `SECURITY_GROUP_ID`. Nach `destroy/apply` koennen
+Instanz-ID und URLs wechseln; das Skript aktualisiert die Werte gemeinsam.
+Repository-Secrets bleiben davon unberuehrt.
+
+`.github/workflows/environment-check.yml` erlaubt einen manuellen Prueflauf pro
+Ziel. Er zeigt ausschliesslich Variablen und bricht ab, wenn Pflichtwerte fehlen.
+Der Workflow muss in GitHub fuer `staging` und `prod` nach Einrichtung je einmal
+ausgefuehrt werden; lokale YAML-/Syntaxpruefungen belegen keinen Remote-Run.
+
+### Promotion, abgelehnte Kandidaten und Rollback
+
+1. Nach dem Staging-Lauf die Smoke- und Umgebungsberichte öffnen. Die
+   Staging-Quittung enthält Tag, Komponentenstände und Manifest-SHA-256.
+2. Die Abnahme gemäss Testkonzept protokollieren. Ein abgelehnter Tag gehört
+   in `.github/rejected-releases.txt` auf `main`. Einen neuen Patch-Tag
+   für den korrigierten Release verwenden.
+3. Für den freigegebenen Kandidaten **Deploy release** auf `main` mit
+   `target_environment=prod` und der Staging-Laufnummer in `evidence_run`
+   starten. Das Gate vergleicht den SHA-256-Wert des Manifests mit der
+   Staging-Quittung. Das Manifest enthält die SHA-256-Werte von JAR und
+   Frontend-Archiv. Die Summary verlinkt das Abnahmeprotokoll.
+4. Vor der Freigabe die Learner-Lab-Sitzung prüfen. Bei Ablauf das Lab
+   starten und in beiden GitHub-Environments alle drei Zugangswerte gemeinsam
+   erneuern. Bei einem fehlgeschlagenen STS-Schritt mit frischen Credentials
+   erneut starten. Bei abgelaufener Abnahme die Entscheidung erneuern.
+5. Die unabhängige Person gibt Prod in GitHub frei. Der Job prüft die
+   Entscheidung erneut, vergleicht jede Komponente mit ihrem tatsächlich
+   laufenden Tag und lädt bei einer Änderung genau die geprüfte Release-Datei.
+   HTTP-Smoke und JUnit-Umgebungsprüfungen müssen grün sein. Workflow-Läufe
+   teilen eine Sperrgruppe pro Umgebung.
+
+Beim Rollback `rollback=true` und die ID eines früheren erfolgreichen
+Prod-Laufs dieses Tags als `evidence_run` angeben. Die unabhängige Person prüft
+Incident und Kompatibilität vor ihrer GitHub-Freigabe. Beide Komponenten
+werden aus dem früheren geprüften Release installiert.
+
+### Hotfix
+
+1. Den produktiven Release-Tag anhand der letzten Prod-Quittung und der
+   laufenden Versionen ermitteln. Vom Tag den Branch
+   `hotfix/MAJOR.MINOR.PATCH` erstellen. Den aktuellen Staging-Kandidaten
+   samt Komponentenständen und Laufnummer festhalten.
+2. Einen Regressionstest ergänzen und auf der Prod-Basis scheitern lassen.
+   Den Fehler beheben, Regressionstest und Release-Tests erneut ausführen,
+   VERSION erhöhen und den datierten Changelog-Eintrag mit dem Fix ergänzen.
+3. Den Fix-Commit taggen, zum Beispiel
+   `git tag -a v1.2.1 -m "Hotfix-Base: v1.2.0"`. Der Release-Workflow prüft
+   die veröffentlichte Basis, den linearen Git-Verlauf und die Patch-Version.
+   Die Basis bestimmt den Release-Vergleich. Der Hotfix wird nicht als
+   «Latest» markiert. Ein Neustart verwendet den lokal installierten Stand.
+4. Den Hotfix auf Staging abnehmen und wie oben befördern. Prod prüft unter
+   der Installationssperre, dass der angegebene Basis-Tag aktuell installiert
+   ist. Danach den vorigen Staging-Kandidaten mit **Deploy release** erneut
+   wählen oder den nächsten freigegebenen Kandidaten auf Staging einsetzen.
+5. Den Fix samt Regressionstest per PR nach `main` übernehmen.
+   Versionsnummer und Changelog des nächsten regulären Releases erhalten.
+
+### Praxisnachweise zu 324-3
+
+| Fall | Noch zu erfassender Nachweis |
+| --- | --- |
+| Normale Promotion | Staging- und Prod-Läufe, Quittungen mit identischem Manifest-Hash und Komponentenstände vorher/nachher |
+| Abgelehnter Kandidat und Nachfolger | Negatives Abnahmeprotokoll, gesperrter Prod-Versuch und Lauf des Nachfolgers gegen den älteren Prod-Stand |
+| Fehlgeschlagenes Gate | Staging-Lauf mit fehlgeschlagenem Smoke-Test und blockierter Prod-Versuch |
+| Hotfix | Kandidatenstand, isolierter Fix auf Prod, wiederhergestelltes Staging und PR mit Fix nach `main` |
+| Rollback | Frühere Prod-Quittung, neuer Rollback-Lauf und Komponentenstände vorher/nachher |
+
+Am 9. Dezember 2026 liefen beide EC2-Instanzen. Staging lieferte Startseite
+und Konsole mit HTTP 200. Beide Versionsendpunkte meldeten 1.4.0. Auf Prod
+antworteten Startseite und Versionsdateien mit HTTP 404, der Konsolenendpunkt
+mit HTTP 502. Die Laufzeitkonfiguration war in beiden Umgebungen erreichbar.
+In GitHub waren zu diesem Zeitpunkt `production` und `github-pages`
+eingerichtet. Die neuen Environments `staging` und `prod` und die
+Cloud-Praxisnachweise stehen aus.
 
 ## Rollback, Neustart und Wiederaufbau
 
