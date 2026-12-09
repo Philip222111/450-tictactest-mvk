@@ -60,7 +60,7 @@ Ein Gate ist nur bestanden, wenn **alle** Kriterien der Zeile erfüllt und die N
 | staging → prod | Alle staging-Smokes und Umgebungsprüfungen bestanden; kein offener kritisch/hoch; UAT schriftlich akzeptiert; Release nicht abgelehnt; gleiche Tag- und Artefakt-Hashes wie staging; aktuelle prod-Baseline/Kompatibilität geprüft; Vier-Augen-Freigabe | TZ-04–10 | Pipeline automatisch für Hash/Status/Smoke; PO und zweite freigebende Person manuell | Deployment Summary, UAT-Protokoll, Freigabevermerk | Gate prüft Staging-Nachweis, Hash und Abnahmeprotokoll. GitHub Required Reviewers geben Prod frei. PO bewertet UAT und Befunde. |
 | prod → Rollback / Rückkehr zum Normalbetrieb | Störung begründet Rollback; Zielrelease war früher freigegeben, nicht abgelehnt und kompatibel; Berechtigte Person löst aus, zweite Person bestätigt vor der Ausführung; nach Rollback Versionen, HTTP-Erreichbarkeit und Terminalpartie erfolgreich | TZ-05, TZ-06, TZ-08 | Runbook/Betrieb Mensch, Smoke automatisch | Incident- und Deployment-Protokoll | Rollback prüft früheren erfolgreichen Prod-Lauf und Hash. Incident und Kompatibilität prüft Betrieb. GitHub-Freigabe vor Deploy. |
 
-Die erfolgreiche fachliche Abnahme ist bei einer normalen Promotion höchstens 24 Stunden gültig. GitHub Required Reviewers übernehmen die zweite Freigabe. Der Job zeigt den Link zum Abnahmeprotokoll und den Manifest-Hash.
+Die erfolgreiche fachliche Abnahme ist bei einer normalen Promotion höchstens 24 Stunden gültig. Der Job zeigt den Prüfbericht und den Manifest-Hash. Im Teammodell übernehmen GitHub Required Reviewers die zweite Freigabe.
 
 ### Fehlerklassifikation
 
@@ -94,7 +94,7 @@ Für einen Release-Kandidaten spielen mindestens zwei Personen, die nicht die Ä
 
 Prod-Freigabe setzt Workflow-Nachweise, Testprotokoll, UAT-Entscheid und Rückmeldungen voraus. Gültig ist sie 24 Stunden und nur für denselben unveränderten Tag/Artefakt-Hash; nach Änderungen an Kandidat, Artefakten, Konfiguration, kritischen Findings oder Ablauf der Frist erneut abnehmen. Nach manueller Freigabe einer zweiten Person wird deployt. Release-Ersteller oder alleinige UAT-abnehmende Person darf im Teammodell nicht allein die prod-Freigabe erteilen (Vier-Augen-Prinzip).
 
-Bei Einzelarbeit erfüllt dieselbe Person mehrere Rollen; dies vermindert Unabhängigkeit und ist kein Vier-Augen-Prinzip. Für dieses Lernprojekt sind automatisierte Gates und nachvollziehbare Selbstprüfung möglich, die unabhängige fachliche Freigabe bleibt jedoch **manuell offen** und darf nicht als Teamabnahme behauptet werden. Für echte prod-Nutzende wäre eine zweite Person zwingend.
+Für diese Einzelarbeit ist der Projektverantwortliche als alleiniger GitHub-Reviewer eingetragen. Vor der manuellen Freigabe prüft er den verlinkten Staging-Workflow, dessen Smoke- und Umgebungsberichte sowie den Manifest-Hash. Die Pipeline verlangt einen erfolgreichen Staging-Lauf mit passender Quittung innerhalb der letzten 24 Stunden, prüft erneut auf abgelehnte Tags und wartet auf die protokollierte Bestätigung in GitHub. Das dokumentiert eine Selbstprüfung. Das Vier-Augen-Prinzip des Teammodells setzt eine zweite Person voraus.
 
 Bei verwirrender Bedienung trotz grüner Verifikation: keine prod-Freigabe, bis PO das Feedback bewertet, die Bedienung korrigiert oder schriftlich als akzeptables Restrisiko begründet hat. Kritische/high UAT-Befunde blockieren zwingend.
 
@@ -102,7 +102,7 @@ Ein staging-abgelehnter Tag wird in einem versionierten Sperrverzeichnis (z. B. 
 
 ## 5. Rollback
 
-Rollback ist Incident-Massnahme und nicht mit normaler Promotion gleichzusetzen: Betriebsverantwortliche dürfen bei erheblicher Störung sofort stoppen und auf den letzten kompatiblen, zuvor prod-freigegebenen und **nicht abgelehnten** Release zurückgehen. Im Learner Lab benötigt auch ein produktiver Rollback die ausdrückliche Freigabe vor der Ausführung. Standardziel ist der zuletzt produktive bekannte gute Tag; ein staging-abgelehnter Release ist nie erlaubt. Bei möglicher Dateninkompatibilität zuerst vorwärts reparieren statt rückwärts zu installieren.
+Rollback ist eine Incident-Massnahme. Betriebsverantwortliche dürfen bei erheblicher Störung stoppen und auf den letzten kompatiblen, zuvor für Prod freigegebenen und nicht abgelehnten Release zurückgehen. Auch ein Rollback wartet auf die ausdrückliche GitHub-Freigabe. Für Einzelarbeit gilt die oben beschriebene Selbstprüfung. Standardziel ist der zuletzt produktive bekannte gute Tag. Bei möglicher Dateninkompatibilität zuerst eine Vorwärtskorrektur prüfen.
 
 Nach Rücknahme: tatsächliche Backend-/Frontend-Version getrennt prüfen, HTTP-Smoke, statische Startseite, Versionsendpunkte, Terminal/WebSocket und eine vollständige synthetische Partie; danach Logs/SSM-Status und Kundenwirkung kontrollieren, Incident schliessen und Ursachenanalyse/Regressionstest erstellen. Deployment-Ergebnisse und Rollback-Ziel-Hashes archivieren.
 
