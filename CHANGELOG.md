@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.1 - 2026-12-09
+
+### Added
+- STAGING-Hinweis aus der Umgebungskonfiguration.
+- JUnit-Umgebungsprüfungen nach Deployments.
+
+### Changed
+- Getrennte Deployments für Staging und Prod mit Freigabe und Prüfberichten.
+
+### Fixed
+- Die Änderungserkennung verwendet den aktuell installierten Stand jeder Komponente.
+
 ## 1.4.0 - 2026-11-04
 
 ### Added
