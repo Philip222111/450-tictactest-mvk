@@ -1,32 +1,43 @@
+output "aws_region" {
+  value = var.aws_region
+}
+
 output "web_url" {
-  value = "http://${aws_eip.web.public_dns}"
+  value = module.tictactest.web_url
 }
 
 output "security_group_id" {
-  value = aws_security_group.ssh.id
+  value = module.tictactest.security_group_id
 }
 
 output "instance_id" {
-  description = "ID der EC2-Instanz."
-  value       = aws_instance.app.id
+  value = module.tictactest.instance_id
 }
 
 output "public_ipv4" {
-  description = "Oeffentliche IPv4-Adresse (kann sich nach Stop/Start aendern)."
-  value       = aws_eip.web.public_ip
+  value = module.tictactest.public_ipv4
 }
 
 output "public_dns" {
-  description = "Oeffentlicher DNS-Name, sofern im vorhandenen VPC aktiviert."
-  value       = aws_eip.web.public_dns
+  value = module.tictactest.public_dns
 }
 
 output "ssh_command" {
-  description = "Standard-Schluesselpfad; bei anderem privaten Schluessel anpassen."
-  value       = "ssh -i ~/.ssh/tictactest_ed25519 ec2-user@${aws_eip.web.public_dns}"
+  value = module.tictactest.ssh_command
 }
 
-output "console_url" { value = "http://${aws_eip.web.public_dns}/terminal/" }
-output "backend_version_url" { value = "http://${aws_eip.web.public_dns}/backend-version.json" }
-output "frontend_version_url" { value = "http://${aws_eip.web.public_dns}/version.json" }
-output "artifact_bucket" { value = var.artifact_bucket }
+output "console_url" {
+  value = module.tictactest.console_url
+}
+
+output "backend_version_url" {
+  value = module.tictactest.backend_version_url
+}
+
+output "frontend_version_url" {
+  value = module.tictactest.frontend_version_url
+}
+
+output "artifact_bucket" {
+  value = module.tictactest.artifact_bucket
+}

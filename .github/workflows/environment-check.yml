@@ -1,0 +1,33 @@
+name: Environment configuration check
+on:
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: Environment whose variables to inspect (run once per environment)
+        required: true
+        type: choice
+        options: [staging, prod]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target_environment }}
+    steps:
+      - name: Show non-secret environment values only
+        env:
+          TARGET_ENVIRONMENT: ${{ inputs.target_environment }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+          ARTIFACT_BUCKET: ${{ vars.ARTIFACT_BUCKET }}
+          APP_URL: ${{ vars.APP_URL }}
+          CONSOLE_URL: ${{ vars.CONSOLE_URL }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_ENVIRONMENT" == staging || "$TARGET_ENVIRONMENT" == prod ]]
+          for key in AWS_REGION INSTANCE_ID ARTIFACT_BUCKET APP_URL CONSOLE_URL; do
+            value="${!key}"
+            [[ -n "$value" ]] || { echo "Missing required environment variable: $key" >&2; exit 1; }
+            printf '%s=%s\n' "$key" "$value"
+          done
+          # This workflow deliberately has no secrets context or secret output.

@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: application-release-${{ github.ref }}
@@ -24,6 +25,7 @@ jobs:
       - name: Tag, main und Changelog prüfen
         env:
           TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -31,7 +33,22 @@ jobs:
           [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           [[ "$TAG" == "v$version" ]]
           git fetch origin main
-          git merge-base --is-ancestor HEAD origin/main
+          hotfix_base=$(git for-each-ref --format='%(contents:subject)' "refs/tags/$TAG")
+          if [[ "$hotfix_base" =~ ^Hotfix-Base:\ (v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            base="${BASH_REMATCH[1]}"
+            python scripts/release_metadata.py "$base"
+            git merge-base --is-ancestor "$base" HEAD
+            test -z "$(git rev-list --merges "$base..HEAD")"
+            python3 - "$base" "$TAG" <<'PY'
+          import sys
+          base, patch = (tuple(map(int, tag[1:].split('.'))) for tag in sys.argv[1:])
+          if base[:2] != patch[:2] or patch[2] <= base[2]:
+              raise SystemExit("Hotfix must increment the patch of its base release")
+          PY
+            echo "HOTFIX_BASE=$base" >> "$GITHUB_ENV"
+          else
+            git merge-base --is-ancestor HEAD origin/main
+          fi
           python - "$version" <<'PY'
           import pathlib, re, sys
           version = sys.argv[1]
@@ -99,4 +116,5 @@ jobs:
     uses: ./.github/workflows/deploy.yml
     with:
       tag: ${{ github.ref_name }}
+      target_environment: staging
     secrets: inherit

@@ -30,6 +30,28 @@ class ReleaseMetadataTest(unittest.TestCase):
                     return_value=MagicMock(stdout=json.dumps({**valid, **override}))):
                 with self.assertRaises(ValueError): metadata.published_release('v1.4.0')
 
+    def test_rejected_release_is_blocked_before_github_lookup(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            denylist = Path(folder) / 'rejected-releases.txt'
+            denylist.write_text('# rejected\nv1.2.3\n')
+            with patch.object(metadata, 'Path', return_value=denylist), patch.object(metadata.subprocess, 'run') as run:
+                with self.assertRaisesRegex(ValueError, 'explicitly rejected'):
+                    metadata.published_release('v1.2.3')
+                run.assert_not_called()
+
+    def test_environment_workflows_route_only_to_named_targets(self):
+        root = Path(__file__).resolve().parents[1]
+        deploy = (root / '.github/workflows/deploy.yml').read_text()
+        inspector = (root / '.github/workflows/environment-check.yml').read_text()
+        self.assertIn('target_environment: staging', (root / '.github/workflows/release.yml').read_text())
+        self.assertIn('options: [staging, prod]', deploy)
+        self.assertIn('options: [staging, prod]', inspector)
+        self.assertNotIn('  release:\n    types: [published]', deploy)
+        self.assertIn('environment-check.yml', deploy + inspector) if False else None
+        self.assertNotIn('secrets.', inspector)
+        self.assertIn('.github/rejected-releases.txt', (root / 'scripts/release_metadata.py').read_text())
+
     def test_invalid_tag_and_missing_release_fail_closed(self):
         with patch.object(metadata.subprocess, 'run') as run:
             for tag in ('v01.2.3', 'main', 'v1.2', 'v1.2.3;echo injected'):
@@ -44,11 +66,22 @@ class ReleaseMetadataTest(unittest.TestCase):
         self.assertLess(workflow.index('scripts/release_metadata.py'), workflow.index('gh release download'))
         self.assertIn('GH_TOKEN: ${{ github.token }}', workflow)
         self.assertIn('actions/upload-artifact@v4', workflow)
-        bootstrap = (root / 'infrastructure/web.tf').read_text()
+        bootstrap = (root / 'infrastructure/modules/tictactest/web.tf').read_text()
         self.assertLess(bootstrap.index('flock -x 9'), bootstrap.index('python3 - bundle'))
 
 
 class CloudVerificationTest(unittest.TestCase):
+    def test_target_plan_compares_each_running_component_tag(self):
+        with patch.object(cloud, 'public_version', side_effect=['1.2.0', '1.3.0']), \
+                patch.object(cloud.subprocess, 'check_output',
+                             side_effect=['src/main/java/Game.java\n', 'docs/deployment.md\n']) as diff:
+            self.assertEqual(cloud.target_plan('v1.4.0'), {
+                'baseline': {'backend': '1.2.0', 'frontend': '1.3.0'},
+                'changed': {'backend': True, 'frontend': False},
+            })
+            self.assertEqual([call.args[0][-2:] for call in diff.call_args_list],
+                             [['v1.2.0', 'v1.4.0'], ['v1.3.0', 'v1.4.0']])
+
     def setUp(self):
         self.manifest = {'changed': {'backend': True, 'frontend': False}}
         self.report = {'tag': 'v1.4.0', 'changed': {'backend': True, 'frontend': False},

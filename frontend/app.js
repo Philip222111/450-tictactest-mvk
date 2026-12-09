@@ -3,6 +3,8 @@ const config = window.TICTACTEST;
 const frame = document.querySelector('#terminal');
 async function start() {
   if (!config?.consoleUrl) throw Error('Infrastruktur-Konfiguration config.js fehlt.');
+  const stagingLabel = document.querySelector('#staging-label');
+  if (stagingLabel) stagingLabel.hidden = config.environment !== 'staging';
   const consoleUrl = new URL(config.consoleUrl, location.href);
   frame.src = consoleUrl.href;
   const backendUrl = config.backendVersionUrl || new URL('/backend-version.json', consoleUrl);

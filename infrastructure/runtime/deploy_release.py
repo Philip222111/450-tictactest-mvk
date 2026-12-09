@@ -8,7 +8,6 @@ import selectors
 import signal
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
 from urllib.request import urlopen
@@ -99,7 +98,7 @@ def activate_frontend(frontend, version):
         raise
 
 
-def deploy(source, tag, force=False):
+def deploy(source, tag, force=False, target_plan=None):
     if not re.fullmatch(r'v\d+\.\d+\.\d+', tag):
         raise ValueError('Invalid tag')
     with tempfile.TemporaryDirectory() as temp:
@@ -115,9 +114,16 @@ def deploy(source, tag, force=False):
             raise RuntimeError('Release manifest has wrong tag/version')
         statefile = ROOT / 'deployment-state.json'
         state = json.loads(statefile.read_text()) if statefile.exists() else {}
-        # Drift, a skipped release or a rollback means the target needs both components.
-        force = force or state.get('tag') != manifest['previous_tag']
-        changed = {part: force or manifest['changed'][part] for part in ('backend', 'frontend')}
+        parts = ('backend', 'frontend')
+        if target_plan is None:
+            force = force or state.get('tag') != manifest['previous_tag']
+            changed = {part: force or manifest['changed'][part] for part in parts}
+        else:
+            if target_plan.get('required_tag', state.get('tag')) != state.get('tag'):
+                raise RuntimeError('Hotfix base is not the current prod release')
+            if any(state.get(part) != target_plan['baseline'][part] for part in parts):
+                raise RuntimeError('Deployment state changed after target comparison')
+            changed = target_plan['changed']
         version = manifest['version']
         for part, name in [('backend', f'tictactest-{version}.jar'),
                            ('frontend', f'tictactest-frontend-{version}.zip')]:
@@ -187,7 +193,14 @@ def deploy(source, tag, force=False):
 
 
 if __name__ == '__main__':
+    import argparse
     import fcntl  # Linux-only locking; helpers remain importable by Windows unit tests.
+    parser = argparse.ArgumentParser()
+    parser.add_argument('source')
+    parser.add_argument('tag')
+    parser.add_argument('--force', action='store_true')
+    parser.add_argument('--target-plan', type=json.loads)
+    args = parser.parse_args()
     with open('/var/lock/tictactest-deployment.lock', 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        deploy(sys.argv[1], sys.argv[2], '--force' in sys.argv[3:])
+        deploy(args.source, args.tag, args.force, args.target_plan)

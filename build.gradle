@@ -90,4 +90,26 @@ pitest {
     timestampedReports = false
     threads = 2
     timeoutConstInMillis = 10000
+    mutationThreshold = 100
+}
+
+sourceSets {
+    environmentTest
+}
+
+configurations {
+    environmentTestImplementation.extendsFrom testImplementation
+    environmentTestRuntimeOnly.extendsFrom testRuntimeOnly
+}
+
+tasks.register('environmentTest', Test) {
+    description = 'Prüft die Konfiguration einer bereitgestellten Umgebung.'
+    group = 'verification'
+    testClassesDirs = sourceSets.environmentTest.output.classesDirs
+    classpath = sourceSets.environmentTest.runtimeClasspath
+    useJUnitPlatform()
+    outputs.upToDateWhen { false }
+    ['environment', 'appUrl', 'consoleUrl'].each { parameter ->
+        systemProperty parameter, providers.gradleProperty(parameter).getOrElse('')
+    }
 }
