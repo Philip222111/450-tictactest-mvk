@@ -370,7 +370,7 @@ werden aus dem früheren geprüften Release installiert.
 | --- | --- |
 | Normale Promotion | Staging- und Prod-Läufe, Quittungen mit identischem Manifest-Hash und Komponentenstände vorher/nachher |
 | Abgelehnter Kandidat und Nachfolger | Negatives Abnahmeprotokoll, gesperrter Prod-Versuch und Lauf des Nachfolgers gegen den älteren Prod-Stand |
-| Fehlgeschlagenes Gate | Staging-Lauf mit fehlgeschlagenem Smoke-Test und blockierter Prod-Versuch |
+| Fehlgeschlagenes Gate | Der [kontrollierte Staging-Lauf](https://github.com/Philip222111/450-tictactest-mvk/actions/runs/48299421763) scheiterte am Konsolen-Smoke und erzeugte keine Staging-Quittung. Anschliessend wurde die reguläre Konsolen-URL wieder gesetzt. |
 | Hotfix | Kandidatenstand, isolierter Fix auf Prod, wiederhergestelltes Staging und PR mit Fix nach `main` |
 | Rollback | Frühere Prod-Quittung, neuer Rollback-Lauf und Komponentenstände vorher/nachher |
 
@@ -389,6 +389,8 @@ Der [Release-Lauf für v1.4.1](https://github.com/Philip222111/450-tictactest-mv
 installierte Staging automatisch. Backend und Frontend wechselten von
 1.4.0 auf 1.4.1. Das Gate archivierte die Smoke- und Umgebungsberichte sowie
 die Staging-Quittung für die Promotion.
+Nach dem Release bestanden vollständige Terminalpartien gegen Greedy und
+Perfect über die öffentliche Staging-URL.
 
 ## Rollback, Neustart und Wiederaufbau
 

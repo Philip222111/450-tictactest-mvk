@@ -11,7 +11,7 @@ from release_metadata import published_release
 
 
 def github(*args):
-    return json.loads(subprocess.check_output(['gh', 'api', *args], text=True, timeout=30))
+    return json.loads(subprocess.check_output(['gh', 'api', *args], timeout=30))
 
 
 def require_recent(timestamp):
