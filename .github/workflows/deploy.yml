@@ -41,6 +41,7 @@ jobs:
       TAG: ${{ inputs.tag }}
       EVIDENCE_RUN: ${{ inputs.evidence_run }}
       ROLLBACK: ${{ inputs.rollback }}
+      SOLO_REVIEWER: ${{ vars.PROD_SOLO_REVIEWER }}
     outputs:
       manifest_sha256: ${{ steps.assets.outputs.manifest_sha256 }}
     steps:
@@ -50,9 +51,14 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main
           gh api "repos/$GITHUB_REPOSITORY/environments/prod" |
-            jq -e '.deployment_branch_policy.custom_branch_policies == true
+            jq -e --arg solo "$SOLO_REVIEWER" '.deployment_branch_policy.custom_branch_policies == true
                    and any(.protection_rules[]; .type == "required_reviewers"
-                           and .prevent_self_review == true and (.reviewers | length > 0))' >/dev/null
+                           and (if $solo == "" then
+                                  .prevent_self_review == true and (.reviewers | length > 0)
+                                else
+                                  .prevent_self_review == false and (.reviewers | length == 1)
+                                  and .reviewers[0].type == "User" and .reviewers[0].reviewer.login == $solo
+                                end))' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/environments/prod/deployment-branch-policies" |
             jq -e 'any(.branch_policies[]; .type == "branch" and .name == "main")
                    and any(.branch_policies[]; .type == "tag" and .name == "v*.*.*")' >/dev/null
@@ -115,6 +121,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVIDENCE_RUN: ${{ inputs.evidence_run }}
           ROLLBACK: ${{ inputs.rollback }}
+          SOLO_REVIEWER: ${{ vars.PROD_SOLO_REVIEWER }}
         run: python3 scripts/promotion_gate.py
       - name: Deploy release and verify component versions
         env:

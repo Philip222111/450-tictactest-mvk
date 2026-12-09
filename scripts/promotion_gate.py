@@ -14,6 +14,12 @@ def github(*args):
     return json.loads(subprocess.check_output(['gh', 'api', *args], text=True, timeout=30))
 
 
+def require_recent(timestamp):
+    approved = datetime.fromisoformat(timestamp.replace('Z', '+00:00'))
+    if approved.tzinfo is None or not timedelta(0) <= datetime.now(timezone.utc) - approved <= timedelta(hours=24):
+        raise ValueError('Staging evidence or acceptance approval is older than 24 hours')
+
+
 def main():
     tag = os.environ['TAG']
     published_release(tag)
@@ -42,6 +48,15 @@ def main():
         with Path(os.environ['GITHUB_STEP_SUMMARY']).open('a', encoding='utf-8') as summary:
             summary.write(f'Rollback auf {tag}. [Früherer Prod-Lauf]({run["html_url"]})\n')
         return
+    solo_reviewer = os.environ.get('SOLO_REVIEWER')
+    if solo_reviewer:
+        require_recent(run['updated_at'])
+        with Path(os.environ['GITHUB_STEP_SUMMARY']).open('a', encoding='utf-8') as summary:
+            summary.write(f'## Prod-Freigabe für {tag} in Einzelarbeit\n\n'
+                          f'[Staging-Prüfbericht]({run["html_url"]})\n\n'
+                          f'Manifest SHA-256 `{manifest_hash}`\n\n'
+                          f'{solo_reviewer} prüft die Ergebnisse und bestätigt die Freigabe in GitHub.\n')
+        return
     acceptance = Path('docs/abnahme', tag + '.md')
     notes = acceptance.read_text(encoding='utf-8')
     time_field = re.search(r'^Freigabezeit \(UTC\): (.+)$', notes, re.M)
@@ -50,9 +65,7 @@ def main():
             or f'Manifest-SHA256: {manifest_hash}' not in notes.splitlines()
             or time_field is None):
         raise ValueError('The acceptance record must approve the exact staging run and manifest')
-    approved = datetime.fromisoformat(time_field[1].replace('Z', '+00:00'))
-    if approved.tzinfo is None or not timedelta(0) <= datetime.now(timezone.utc) - approved <= timedelta(hours=24):
-        raise ValueError('Acceptance approval is outside its 24-hour validity')
+    require_recent(time_field[1])
     revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
     with Path(os.environ['GITHUB_STEP_SUMMARY']).open('a', encoding='utf-8') as summary:
         summary.write(f'## Prod-Freigabe für {tag}\n\n'

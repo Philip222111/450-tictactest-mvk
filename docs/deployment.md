@@ -277,8 +277,11 @@ während die Artefakte vom gewählten Tag stammen. In GitHub unter **Settings �
 Environments → prod** eine Branch-Regel für `main` und eine Tag-Regel für
 `v*.*.*` einrichten. Der Prod-Workflow akzeptiert als Lauf-Ref ausschliesslich
 `main`, auch wenn der ausgewählte Release-Tag zu einem Hotfix-Branch gehört.
-Unter **Required reviewers** eine unabhängige Person auswählen und
-**Prevent self-review** aktivieren.
+Im Teammodell unter **Required reviewers** eine unabhängige Person auswählen
+und **Prevent self-review** aktivieren. Für die Einzelarbeit des Lernprojekts
+ist die Repository-Variable `PROD_SOLO_REVIEWER` auf den alleinigen, gleichnamigen
+Reviewer gesetzt. In diesem Fall bleibt die Freigabe manuell, und der Reviewer
+kann den selbst gestarteten Workflow nach Prüfung bestätigen.
 
 Nicht geheime OpenTofu-Outputs werden nach einem Aufbau gezielt in das
 ausgewaehlte Environment uebertragen:
@@ -315,26 +318,28 @@ ausgefuehrt werden; lokale YAML-/Syntaxpruefungen belegen keinen Remote-Run.
 
 1. Nach dem Staging-Lauf die Smoke- und Umgebungsberichte öffnen. Die
    Staging-Quittung enthält Tag, Komponentenstände und Manifest-SHA-256.
-2. Die Abnahme gemäss Testkonzept protokollieren. Ein abgelehnter Tag gehört
+2. Die Abnahme gemäss Testkonzept durchführen. Bei Einzelarbeit verlinkt
+   der Freigabejob den erfolgreichen Staging-Lauf und die Quittung. Ein abgelehnter Tag gehört
    in `.github/rejected-releases.txt` auf `main`. Einen neuen Patch-Tag
    für den korrigierten Release verwenden.
 3. Für den freigegebenen Kandidaten **Deploy release** auf `main` mit
    `target_environment=prod` und der Staging-Laufnummer in `evidence_run`
    starten. Das Gate vergleicht den SHA-256-Wert des Manifests mit der
    Staging-Quittung. Das Manifest enthält die SHA-256-Werte von JAR und
-   Frontend-Archiv. Die Summary verlinkt das Abnahmeprotokoll.
+   Frontend-Archiv. Die Summary verlinkt den Staging-Bericht und bei
+   Teamarbeit auch das Abnahmeprotokoll.
 4. Vor der Freigabe die Learner-Lab-Sitzung prüfen. Bei Ablauf das Lab
    starten und in beiden GitHub-Environments alle drei Zugangswerte gemeinsam
    erneuern. Bei einem fehlgeschlagenen STS-Schritt mit frischen Credentials
    erneut starten. Bei abgelaufener Abnahme die Entscheidung erneuern.
-5. Die unabhängige Person gibt Prod in GitHub frei. Der Job prüft die
+5. Die eingetragene Person gibt Prod in GitHub frei. Der Job prüft die
    Entscheidung erneut, vergleicht jede Komponente mit ihrem tatsächlich
    laufenden Tag und lädt bei einer Änderung genau die geprüfte Release-Datei.
    HTTP-Smoke und JUnit-Umgebungsprüfungen müssen grün sein. Workflow-Läufe
    teilen eine Sperrgruppe pro Umgebung.
 
 Beim Rollback `rollback=true` und die ID eines früheren erfolgreichen
-Prod-Laufs dieses Tags als `evidence_run` angeben. Die unabhängige Person prüft
+Prod-Laufs dieses Tags als `evidence_run` angeben. Der eingetragene Reviewer prüft
 Incident und Kompatibilität vor ihrer GitHub-Freigabe. Beide Komponenten
 werden aus dem früheren geprüften Release installiert.
 
@@ -373,9 +378,17 @@ Am 9. Dezember 2026 liefen beide EC2-Instanzen. Staging lieferte Startseite
 und Konsole mit HTTP 200. Beide Versionsendpunkte meldeten 1.4.0. Auf Prod
 antworteten Startseite und Versionsdateien mit HTTP 404, der Konsolenendpunkt
 mit HTTP 502. Die Laufzeitkonfiguration war in beiden Umgebungen erreichbar.
-In GitHub waren zu diesem Zeitpunkt `production` und `github-pages`
-eingerichtet. Die neuen Environments `staging` und `prod` und die
-Cloud-Praxisnachweise stehen aus.
+GitHub verwendet inzwischen die getrennten Zielwerte in `staging` und `prod`.
+Die [Staging-Konfiguration](https://github.com/Philip222111/450-tictactest-mvk/actions/runs/48298960094)
+und die [Prod-Konfiguration](https://github.com/Philip222111/450-tictactest-mvk/actions/runs/48298967468)
+wurden als getrennte Workflows aufgerufen. Die Laufzeitänderungen betrafen
+pro Umgebung die bestehende Instanz, das SSM-Dokument und dessen Association.
+OpenTofu ersetzte und löschte dabei keine Ressourcen.
+
+Der [Release-Lauf für v1.4.1](https://github.com/Philip222111/450-tictactest-mvk/actions/runs/48298722378)
+installierte Staging automatisch. Backend und Frontend wechselten von
+1.4.0 auf 1.4.1. Das Gate archivierte die Smoke- und Umgebungsberichte sowie
+die Staging-Quittung für die Promotion.
 
 ## Rollback, Neustart und Wiederaufbau
 
